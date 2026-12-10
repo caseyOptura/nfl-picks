@@ -1,6 +1,7 @@
 import type { PickableGame, MemberPickSummary } from '~/types/picks'
 import type { ScoreboardResponse } from '~/types/espn'
 import { mapScoreboardEvent } from '~/composables/mapGame'
+import type { LeaguePickRow } from '~/composables/fetchLeaguePicks'
 
 function isGameLocked(game: ReturnType<typeof mapScoreboardEvent>): boolean {
   return game.isFinal || game.isInProgress || new Date(game.kickoffUtc) <= new Date()
@@ -84,11 +85,10 @@ export function usePicks(leagueId: MaybeRefOrGetter<string>, seasonYear: MaybeRe
     error.value = null
     try {
       type ProfileRow = { id: string; nickname: string | null; first_name: string | null; last_name: string | null; avatar_url: string | null }
-      type AllPickRow = { user_id: string; game_id: string; picked_team_id: string }
 
-      const [scheduleData, allPicksResult, membersResult] = await Promise.all([
+      const [scheduleData, allPicks, membersResult] = await Promise.all([
         $fetch<ScoreboardResponse>('/api/schedule'),
-        client.from('picks').select('user_id, game_id, picked_team_id').eq('league_id', id),
+        fetchLeaguePicks(client, id),
         client.from('league_members').select('user_id').eq('league_id', id),
       ])
 
@@ -112,8 +112,8 @@ export function usePicks(leagueId: MaybeRefOrGetter<string>, seasonYear: MaybeRe
       }
 
       const pickMap = new Map<string, string>()
-      const allPicksByGame = new Map<string, AllPickRow[]>()
-      for (const p of (allPicksResult.data ?? []) as AllPickRow[]) {
+      const allPicksByGame = new Map<string, LeaguePickRow[]>()
+      for (const p of allPicks) {
         if (p.user_id === userId.value) pickMap.set(p.game_id, p.picked_team_id)
         if (!allPicksByGame.has(p.game_id)) allPicksByGame.set(p.game_id, [])
         allPicksByGame.get(p.game_id)!.push(p)
