@@ -1,6 +1,7 @@
 import type { LeaderboardEntry, MemberView } from '~/types/picks'
 import type { ScoreboardResponse } from '~/types/espn'
 import { mapScoreboardEvent } from '~/composables/mapGame'
+import type { LeaguePickRow } from '~/composables/fetchLeaguePicks'
 
 export function useLeaderboard(leagueId: MaybeRefOrGetter<string>) {
   const client = useSupabaseClient()
@@ -16,9 +17,9 @@ export function useLeaderboard(leagueId: MaybeRefOrGetter<string>) {
     pending.value = true
     error.value = null
     try {
-      const [membersResult, picksResult, scheduleData] = await Promise.all([
+      const [membersResult, allPicks, scheduleData] = await Promise.all([
         client.from('league_members').select('user_id, role').eq('league_id', id),
-        client.from('picks').select('user_id, game_id, picked_team_id').eq('league_id', id),
+        fetchLeaguePicks(client, id),
         $fetch<ScoreboardResponse>('/api/schedule'),
       ])
 
@@ -55,9 +56,8 @@ export function useLeaderboard(leagueId: MaybeRefOrGetter<string>) {
         }
       })
 
-      type PickRow = { user_id: string; game_id: string; picked_team_id: string }
-      const picksByUser = new Map<string, PickRow[]>()
-      for (const p of (picksResult.data ?? []) as PickRow[]) {
+      const picksByUser = new Map<string, LeaguePickRow[]>()
+      for (const p of allPicks) {
         if (!picksByUser.has(p.user_id)) picksByUser.set(p.user_id, [])
         picksByUser.get(p.user_id)!.push(p)
       }
